@@ -188,6 +188,26 @@ Lab, for each editor:
 
 Without the editor (pack not loaded), records of that node type are listed but not openable.
 
+### `record-importer`
+
+Imports a file as a **new record** of a `node-type-editor`'s node type, through a dialog in the extension's UI library. Lab owns the menu, the file picker and the modal. The importer turns the file into a value, and Lab never interprets the file's format.
+
+| Field | Role |
+| --- | --- |
+| `implementationId` | A `record-importer` implementation exported by the extension's UI library |
+| `label` | Menu text under **File → Import** ("MIDI file…") |
+| `params.editor` | The `node-type-editor` component whose node type the new record has. It must be enabled and valid. |
+| `params.filters` | Optional file-picker filters, `[{name, extensions}]`, with extensions given without the dot. No filters means any file. |
+| `params.serviceId` | Optional: a `service` component the dialog talks to (for example, one that reads the file). The implementation receives that service's implementation id. |
+
+Flow:
+
+1. **File → Import → *label*** (command `document.import:<component id>`) opens the native file picker (`pick_import_file`).
+2. Lab shows the implementation's `Dialog` in a modal with the picked file (`{path, name}`) and an `ImporterHost`. Services run in the same process, so they can read the file from its path.
+3. The dialog calls `onDone({value, title?})` to import, or `onDone(null)` to cancel. Lab runs the value through the editor's `parse`, then opens it as a new, unsaved record titled `title` (an untitled name when absent). The user saves it like any new record. A value that fails `parse` only shows an error.
+
+`get_ui_extensions` returns the importers with the editors. An importer whose editor didn't load is dropped with a warning.
+
 ### `binding`
 
 A default key binding. Params: `command`, `key`, optional `modifiers` (as in [input bindings](input-bindings.md)). Extension bindings join Lab's bundled defaults (a user bindings file replaces both), and the commands they name become known commands, so an extension editor can own commands Lab has never heard of.
@@ -197,6 +217,8 @@ A default key binding. Params: `command`, `key`, optional `modifiers` (as in [in
 A UI library (`uiLibraryPath`) is one ES module. It exports `implementations`, an object keyed by implementation id; it contains no wiring. The contract is the `imp-lab-ui` package (`packages/imp-lab-ui`):
 
 - `NodeTypeEditorImplementation<V>`: `kind: "node-type-editor"`, `empty()`, `parse(stored)` (throw when invalid), optional `serialize`, `summarize`, optional `properties` (Properties rows) and `equals` (default JSON equality), and `Panel`, a React component receiving `{ value, onChange(next, coalesceKey?), host }`.
+- `RecordImporterImplementation<V>`: `kind: "record-importer"`, and `Dialog`, a React component receiving `{ file, host, onDone(result | null) }`, where `result` is `{ value, title? }`.
+- `ImporterHost`: the component's `params` and id, `setStatus`, `requestService`.
 - `EditorHost`: the component's `params` and id, whether its document is the active tab, `setStatus`, `statusItems`, `hasCommand` / `runCommand` (extension commands with a document payload), `playbackStatus`, `sendServiceEvent`, `requestService`, `useTopic`, `loadPrefs` / `savePrefs` (the component's own [user state](user-state.md) entry), and `onCommand`.
 
 Lab reads each library with `read_ui_library` and imports it as a module. **Libraries don't bundle React or Mantine**: Lab shares its instances of `react`, `react/jsx-runtime` and `@mantine/core` (`SHARED_MODULE_IDS`) on `globalThis.__impLabShared`, and a library's build maps those imports onto that object. A library that fails to load only drops its own editors.
@@ -206,7 +228,7 @@ Lab reads each library with `read_ui_library` and imports it as a module. **Libr
 1. Resolve and parse `extensions.json` (optional) during app setup (before building menus).
 2. For each enabled extension with `libraryPath`, load the cdylib and call `imp_lab_extension_register`.
 3. Enable components whose `extensionId` is enabled; for `imp-catalog`, apply registered catalogs; collect registered services; build menus from `menu-item` rows and one New item per `node-type-editor`; merge `binding` components into the default bindings; lay out settings pages and status items (`get_settings_layout`, `get_status_items`).
-4. The webview loads the UI library of every extension with an enabled UI component and resolves each `node-type-editor` to its implementation before restoring tabs.
+4. The webview loads the UI library of every extension with an enabled UI component and resolves each `node-type-editor` and `record-importer` to its implementation before restoring tabs.
 
 Extensions **must not** depend on the Imp Lab app crate (`imp_lab`). Backend libraries depend on `imp_lab_extensions` (register contract) and domain crates as needed; UI libraries on `imp-lab-ui`.
 
@@ -219,7 +241,7 @@ A product ships a **pack**: `extensions.json` plus the libraries and data it nam
 - Marketplace
 - Extension-defined settings controls beyond the declared value types (settings are drawn by Lab from declarations; see [settings](settings.md))
 - Dynamic unsigned remote plugins
-- UI component kinds beyond `node-type-editor` (add them as product needs arrive)
+- UI component kinds beyond `node-type-editor` and `record-importer` (add them as product needs arrive)
 
 ## See also
 

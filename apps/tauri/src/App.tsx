@@ -85,6 +85,7 @@ import {
   EMPTY_UI,
   importModuleSource,
   installSharedModules,
+  importerOfCommand,
   loadUi,
   newRecordCommand,
   type LoadedEditor,
@@ -92,6 +93,8 @@ import {
   type UiExtensionsDto,
 } from "./extensionUi";
 import { ExtensionEditorPanel, type CommandHandler } from "./ExtensionEditorPanel";
+import { ImportDialogModal, type PendingImport } from "./ImportDialogModal";
+import type { ImportResult, PickedFile } from "imp-lab-ui";
 import {
   canRedoValue,
   canUndoValue,
@@ -1480,15 +1483,58 @@ export default function App() {
     [activeId, project],
   );
 
-  /** New, unsaved document of an extension editor's node type. */
-  const newEditorDocument = useCallback((editor: LoadedEditor) => {
-    const value = editor.implementation.empty();
-    const doc = newUntitledDocument(editor.nodeTypeId, editor.label, { value });
-    setDocuments((prev) => [...prev, doc]);
-    setValueHistories((prev) => ({ ...prev, [doc.id]: createValueHistory(value) }));
-    setActiveId(doc.id);
-    setStatus(`New ${editor.label.toLowerCase()} · ${doc.title}`);
+  /** New, unsaved document of an extension editor's node type (empty unless `init` gives a value). */
+  const newEditorDocument = useCallback(
+    (editor: LoadedEditor, init?: { value: unknown; title?: string }) => {
+      const value = init ? init.value : editor.implementation.empty();
+      const doc = newUntitledDocument(editor.nodeTypeId, editor.label, {
+        value,
+        title: init?.title,
+      });
+      setDocuments((prev) => [...prev, doc]);
+      setValueHistories((prev) => ({ ...prev, [doc.id]: createValueHistory(value) }));
+      setActiveId(doc.id);
+      setStatus(`${init ? "Imported" : "New"} ${editor.label.toLowerCase()} · ${doc.title}`);
+    },
+    [],
+  );
+
+  const [pendingImport, setPendingImport] = useState<PendingImport | null>(null);
+
+  /** File → Import → …: pick a file, then show the importer's dialog. */
+  const startImport = useCallback(async (importerId: string) => {
+    const importer = uiRef.current.importers.find((i) => i.id === importerId);
+    if (!importer) {
+      setStatus(`Importer not loaded · ${importerId}`);
+      return;
+    }
+    try {
+      const file = await invoke<PickedFile | null>("pick_import_file", { importerId });
+      if (file) setPendingImport({ importer, file });
+    } catch (err) {
+      setStatus(`Import failed · ${errorMessage(err)}`);
+    }
   }, []);
+
+  /** The import dialog finished: validate the value with the editor and open it as a new record. */
+  const finishImport = useCallback(
+    (pending: PendingImport, result: ImportResult<unknown> | null) => {
+      setPendingImport(null);
+      if (!result) return;
+      const editor = uiRef.current.editors.find((e) => e.id === pending.importer.editor);
+      if (!editor) {
+        setStatus(`Import failed · editor ${pending.importer.editor} is not loaded`);
+        return;
+      }
+      try {
+        const value = editor.implementation.parse(result.value);
+        newEditorDocument(editor, { value, title: result.title });
+      } catch (err) {
+        setStatus(`Import failed · ${errorMessage(err)}`);
+      }
+    },
+    [newEditorDocument],
+  );
 
   const dispatchCommand = useCallback(
     (id: string) => {
@@ -1558,8 +1604,11 @@ export default function App() {
           break;
         default: {
           const editor = uiRef.current.editors.find((e) => newRecordCommand(e.id) === id);
+          const importerId = importerOfCommand(id);
           if (editor) {
             newEditorDocument(editor);
+          } else if (importerId !== null) {
+            void startImport(importerId);
           } else if (extensionCommandIdsRef.current.has(id)) {
             void runExtensionCommand(id);
           } else {
@@ -1580,6 +1629,7 @@ export default function App() {
       redoActive,
       runExtensionCommand,
       saveActive,
+      startImport,
       toggleColorScheme,
       undoActive,
     ],
@@ -2023,6 +2073,8 @@ export default function App() {
         }}
         onConfirm={(title, storeId) => void confirmSaveTarget(title, storeId)}
       />
+
+      <ImportDialogModal pending={pendingImport} setStatus={setStatus} onDone={finishImport} />
 
       <ManageStoresModal
         opened={manageStoresOpen}

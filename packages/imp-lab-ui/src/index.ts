@@ -96,7 +96,54 @@ export type NodeTypeEditorImplementation<V = unknown> = {
   Panel: (props: EditorPanelProps<V>) => unknown;
 };
 
-export type UiImplementation = NodeTypeEditorImplementation<any>;
+/** A file the user picked for a `record-importer`. */
+export type PickedFile = {
+  /** Absolute path on this machine (services read the file from it). */
+  path: string;
+  /** File name with its extension. */
+  name: string;
+};
+
+/** What Lab gives an import dialog. */
+export type ImporterHost = {
+  /** The component's merged params. A `serviceId` param is the service's implementation id. */
+  params: Readonly<Record<string, unknown>>;
+  /** Component id (stable across launches). */
+  componentId: string;
+  /** Footer status line. */
+  setStatus(text: string): void;
+  /** Service request; resolves to the service's parsed JSON reply. */
+  requestService(serviceId: string, request: unknown): Promise<unknown>;
+};
+
+/** What an import produced: the value of a new record of the importer's node type. */
+export type ImportResult<V> = {
+  value: V;
+  /** Title of the new record (default: Lab's untitled name). */
+  title?: string;
+};
+
+export type ImportDialogProps<V> = {
+  file: PickedFile;
+  host: ImporterHost;
+  /** Finish the import: a result opens a new, unsaved record; `null` cancels. */
+  onDone(result: ImportResult<V> | null): void;
+};
+
+/**
+ * Implementation of a `record-importer` component: a dialog that turns a picked file into the
+ * value of a new record. Lab shows it in a modal after the file picker, validates the result with
+ * the target editor's `parse`, and opens it as a new, unsaved record.
+ */
+export type RecordImporterImplementation<V = unknown> = {
+  kind: "record-importer";
+  /** React component `(props: ImportDialogProps<V>) => ReactNode`, the modal's body. */
+  Dialog: (props: ImportDialogProps<V>) => unknown;
+};
+
+export type UiImplementation =
+  | NodeTypeEditorImplementation<any>
+  | RecordImporterImplementation<any>;
 
 /** What a UI library module exports. */
 export type UiLibrary = {

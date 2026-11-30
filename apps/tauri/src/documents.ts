@@ -61,15 +61,16 @@ export function summarizeGraph(graph: Graph): string {
 export function newUntitledDocument(
   nodeType: string,
   label: string,
-  init: { graph?: Graph; value?: unknown },
+  init: { graph?: Graph; value?: unknown; title?: string },
 ): EditorDocument {
+  const { title, ...content } = init;
   return {
     id: crypto.randomUUID(),
-    title: `Untitled ${label.toLowerCase()}`,
+    title: title?.trim() || `Untitled ${label.toLowerCase()}`,
     nodeType,
     record: null,
     dirty: true,
-    ...init,
+    ...content,
   };
 }
 

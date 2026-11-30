@@ -2,9 +2,11 @@
 
 use imp_lab_extensions::{
     binding_decls, load_extensions_default, load_extensions_from_path, node_type_editors, node_ui,
-    settings_layout, status_items, topic_hub, BindingDecl, ExtensionsLoadResult,
-    ExtensionsRuntime, NodeTypeEditorDecl, NodeUi, SettingsLayout, StatusItemDecl,
+    record_importers, settings_layout, status_items, topic_hub, BindingDecl, ExtensionsLoadResult,
+    ExtensionsRuntime, FileFilter, NodeTypeEditorDecl, NodeUi, RecordImporterDecl, SettingsLayout,
+    StatusItemDecl,
 };
+use tauri_plugin_dialog::DialogExt;
 
 use crate::lab_model::{self, NodeType};
 use serde::Serialize;
@@ -160,6 +162,20 @@ pub fn editors() -> Vec<NodeTypeEditorDecl> {
         .unwrap_or_default()
 }
 
+/// Command id that imports a picked file through the `record-importer` component `importer_id`.
+pub fn import_record_command(importer_id: &str) -> String {
+    format!("document.import:{importer_id}")
+}
+
+/// Enabled `record-importer` components.
+pub fn importers() -> Vec<RecordImporterDecl> {
+    cached_runtime()
+        .config
+        .as_ref()
+        .map(|c| record_importers(c).0)
+        .unwrap_or_default()
+}
+
 /// Enabled `binding` components.
 pub fn bindings() -> Vec<BindingDecl> {
     cached_runtime()
@@ -187,6 +203,7 @@ pub struct UiLibraryDto {
 pub struct UiExtensionsDto {
     pub libraries: Vec<UiLibraryDto>,
     pub editors: Vec<NodeTypeEditorDecl>,
+    pub importers: Vec<RecordImporterDecl>,
     pub warnings: Vec<String>,
 }
 
@@ -197,11 +214,17 @@ pub fn get_ui_extensions() -> UiExtensionsDto {
         return UiExtensionsDto::default();
     };
     let (editors, mut warnings) = node_type_editors(config);
+    let (importers, importer_warnings) = record_importers(config);
+    warnings.extend(importer_warnings);
     warnings.extend(binding_decls(config).1);
     let libraries = config
         .extensions
         .iter()
-        .filter(|e| e.enabled && editors.iter().any(|ed| ed.extension_id == e.id))
+        .filter(|e| {
+            e.enabled
+                && (editors.iter().any(|ed| ed.extension_id == e.id)
+                    || importers.iter().any(|im| im.extension_id == e.id))
+        })
         .map(|e| UiLibraryDto {
             extension_id: e.id.clone(),
         })
@@ -209,8 +232,49 @@ pub fn get_ui_extensions() -> UiExtensionsDto {
     UiExtensionsDto {
         libraries,
         editors,
+        importers,
         warnings,
     }
+}
+
+/// A file picked for import.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PickedFile {
+    pub path: String,
+    /// File name with its extension.
+    pub name: String,
+}
+
+/// Native open-file dialog for a `record-importer` (`None` when cancelled).
+#[tauri::command]
+pub fn pick_import_file(
+    app: AppHandle,
+    importer_id: String,
+) -> Result<Option<PickedFile>, String> {
+    let importer = importers()
+        .into_iter()
+        .find(|i| i.id == importer_id)
+        .ok_or_else(|| format!("not_found: record-importer {importer_id}"))?;
+    let mut dialog = app.dialog().file().set_title(importer.label.trim_end_matches('…'));
+    for FileFilter { name, extensions } in &importer.filters {
+        let extensions: Vec<&str> = extensions.iter().map(String::as_str).collect();
+        dialog = dialog.add_filter(name, &extensions);
+    }
+    let Some(file) = dialog.blocking_pick_file() else {
+        return Ok(None);
+    };
+    let path = file
+        .into_path()
+        .map_err(|e| format!("io: could not resolve picked path: {e}"))?;
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    Ok(Some(PickedFile {
+        path: path.display().to_string(),
+        name,
+    }))
 }
 
 /// Source of an extension's UI library (an ES module), read from the pack. The path must stay

@@ -1,6 +1,6 @@
 /**
  * Extension UI libraries: load each library the enabled UI components need, and resolve every
- * `node-type-editor` component to the implementation its library exports.
+ * `node-type-editor` and `record-importer` component to the implementation its library exports.
  *
  * A library is one ES module (`uiLibraryPath`) exporting `implementations` by id; components in
  * `extensions.json` choose and configure them. Lab shares its React and Mantine with libraries
@@ -13,6 +13,7 @@ import * as Mantine from "@mantine/core";
 import {
   SHARED_GLOBAL,
   type NodeTypeEditorImplementation,
+  type RecordImporterImplementation,
   type SharedModuleId,
   type UiLibrary,
 } from "imp-lab-ui";
@@ -29,9 +30,22 @@ export type NodeTypeEditorDecl = {
   params: Record<string, unknown>;
 };
 
+/** `record-importer` component as the host reports it. */
+export type RecordImporterDecl = {
+  id: string;
+  extensionId: string;
+  implementationId: string;
+  label: string;
+  /** The `node-type-editor` component whose node type the imported record has. */
+  editor: string;
+  filters: Array<{ name: string; extensions: string[] }>;
+  params: Record<string, unknown>;
+};
+
 export type UiExtensionsDto = {
   libraries: Array<{ extensionId: string }>;
   editors: NodeTypeEditorDecl[];
+  importers?: RecordImporterDecl[];
   warnings?: string[];
 };
 
@@ -40,9 +54,18 @@ export type LoadedEditor = NodeTypeEditorDecl & {
   implementation: NodeTypeEditorImplementation<unknown>;
 };
 
-export type LoadedUi = { editors: LoadedEditor[]; warnings: string[] };
+/** An importer component with its implementation. */
+export type LoadedImporter = RecordImporterDecl & {
+  implementation: RecordImporterImplementation<unknown>;
+};
 
-export const EMPTY_UI: LoadedUi = { editors: [], warnings: [] };
+export type LoadedUi = {
+  editors: LoadedEditor[];
+  importers: LoadedImporter[];
+  warnings: string[];
+};
+
+export const EMPTY_UI: LoadedUi = { editors: [], importers: [], warnings: [] };
 
 /** Publish the modules Lab shares with UI libraries. */
 export function installSharedModules(): void {
@@ -63,7 +86,10 @@ function isLibrary(value: unknown): value is UiLibrary {
   );
 }
 
-/** Match editor components to the implementations of the libraries that loaded. */
+/**
+ * Match editor and importer components to the implementations of the libraries that loaded. An
+ * importer whose editor didn't resolve is dropped.
+ */
 export function resolveEditors(
   dto: UiExtensionsDto,
   libraries: ReadonlyMap<string, unknown>,
@@ -85,7 +111,27 @@ export function resolveEditors(
     }
     editors.push({ ...decl, implementation });
   }
-  return { editors, warnings };
+  const importers: LoadedImporter[] = [];
+  for (const decl of dto.importers ?? []) {
+    const library = libraries.get(decl.extensionId);
+    if (!isLibrary(library)) {
+      warnings.push(`record-importer \`${decl.id}\`: UI library of \`${decl.extensionId}\` did not load`);
+      continue;
+    }
+    const implementation = library.implementations[decl.implementationId];
+    if (!implementation || implementation.kind !== "record-importer") {
+      warnings.push(
+        `record-importer \`${decl.id}\`: \`${decl.extensionId}\` exports no record-importer \`${decl.implementationId}\``,
+      );
+      continue;
+    }
+    if (!editors.some((e) => e.id === decl.editor)) {
+      warnings.push(`record-importer \`${decl.id}\`: editor \`${decl.editor}\` did not load`);
+      continue;
+    }
+    importers.push({ ...decl, implementation });
+  }
+  return { editors, importers, warnings };
 }
 
 export type UiLoaderIo = {
@@ -117,12 +163,26 @@ export async function loadUi(io: UiLoaderIo): Promise<LoadedUi> {
     }
   }
   const resolved = resolveEditors(dto, libraries);
-  return { editors: resolved.editors, warnings: [...warnings, ...resolved.warnings] };
+  return { ...resolved, warnings: [...warnings, ...resolved.warnings] };
 }
 
 /** Command id opening a new record in an editor component (matches the host menu). */
 export function newRecordCommand(editorId: string): string {
   return `document.new:${editorId}`;
+}
+
+const IMPORT_RECORD_PREFIX = "document.import:";
+
+/** Command id importing a file through an importer component (matches the host menu). */
+export function importRecordCommand(importerId: string): string {
+  return `${IMPORT_RECORD_PREFIX}${importerId}`;
+}
+
+/** The importer component id of an import command, else `null`. */
+export function importerOfCommand(commandId: string): string | null {
+  return commandId.startsWith(IMPORT_RECORD_PREFIX)
+    ? commandId.slice(IMPORT_RECORD_PREFIX.length)
+    : null;
 }
 
 /** User-state entry of a component's own prefs. */

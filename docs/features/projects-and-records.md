@@ -59,7 +59,7 @@ View → Go to Record… (Ctrl+K) opens a search over the project's openable rec
 ## Saving
 
 - **Save on a record** overwrites its value (`record_save`).
-- **Save on a new document** (File → New graph, or File → New *label* for an extension editor) opens **Save new record**. You give a title and choose a store. Read-only stores are listed but disabled. The default is the last store you used, otherwise the primary.
+- **Save on a new document** (File → New graph, File → New *label* for an extension editor, or a record from File → Import, titled by the importer) opens **Save new record**. You give a title and choose a store. Read-only stores are listed but disabled. The default is the last store you used, otherwise the primary.
 - **Duplicate to Store…** copies the active document, or an explorer row, into any writable store as a new record.
 - **Closing a dirty tab** asks whether to save, discard or cancel.
 

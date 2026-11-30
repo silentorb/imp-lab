@@ -52,6 +52,22 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             )
         })
         .collect::<tauri::Result<Vec<_>>>()?;
+    // File → Import, one item per `record-importer` component.
+    let importers = extensions::importers();
+    let import = if importers.is_empty() {
+        None
+    } else {
+        let mut sub = SubmenuBuilder::new(app, "Import");
+        for importer in &importers {
+            sub = sub.item(&item(
+                app,
+                &extensions::import_record_command(&importer.id),
+                &importer.label,
+                bindings,
+            )?);
+        }
+        Some(sub.build()?)
+    };
     let save = item(app, CMD_DOCUMENT_SAVE, "Save", bindings)?;
     let duplicate = item(app, CMD_DOCUMENT_DUPLICATE, "Duplicate to Store…", bindings)?;
     let close = item(app, CMD_DOCUMENT_CLOSE_ACTIVE, "Close", bindings)?;
@@ -63,6 +79,9 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .item(&new_graph);
     for new_record in &new_records {
         file = file.item(new_record);
+    }
+    if let Some(import) = &import {
+        file = file.item(import);
     }
     let file = file
         .item(&save)

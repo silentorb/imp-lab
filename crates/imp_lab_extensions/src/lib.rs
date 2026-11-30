@@ -29,7 +29,10 @@ pub use service::{
     write_service_reply, CommandDispatchError, ImpLabServiceV0, MenuItemContribution,
     RegisteredService, ResolvedCommandAction, ServiceRegistry, SERVICE_REPLY_TOO_SMALL,
 };
-pub use editors::{binding_decls, node_type_editors, BindingDecl, NodeTypeEditorDecl};
+pub use editors::{
+    binding_decls, node_type_editors, record_importers, BindingDecl, FileFilter,
+    NodeTypeEditorDecl, RecordImporterDecl,
+};
 pub use node_ui::{node_ui, NodeActionDecl, NodeEdit, NodeLiteralOptionsDecl, NodeUi};
 pub use settings::{settings_layout, status_items, SettingsLayout, StatusItemDecl};
 pub use topics::{topic_hub, Publisher, PublishFn, TopicHub};

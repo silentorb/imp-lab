@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { loadUi, resolveEditors, type UiExtensionsDto } from "./extensionUi";
+import {
+  importerOfCommand,
+  importRecordCommand,
+  loadUi,
+  resolveEditors,
+  type UiExtensionsDto,
+} from "./extensionUi";
 
 const sketch = {
   kind: "node-type-editor" as const,
@@ -8,6 +14,18 @@ const sketch = {
   summarize: () => "sketch",
   Panel: () => null,
 };
+
+const sketchImport = { kind: "record-importer" as const, Dialog: () => null };
+
+const importer = (id: string, implementationId: string, editor: string) => ({
+  id,
+  extensionId: "ui",
+  implementationId,
+  label: id,
+  editor,
+  filters: [],
+  params: {},
+});
 
 const dto: UiExtensionsDto = {
   libraries: [{ extensionId: "ui" }, { extensionId: "broken" }],
@@ -43,6 +61,11 @@ const dto: UiExtensionsDto = {
       params: {},
     },
   ],
+  importers: [
+    importer("svg", "sketch-import", "sketch-editor"),
+    importer("wrong-kind", "sketch", "sketch-editor"),
+    importer("orphan", "sketch-import", "missing-impl"),
+  ],
   warnings: ["host warning"],
 };
 
@@ -51,7 +74,24 @@ describe("extension UI", () => {
     const ui = resolveEditors(dto, new Map([["ui", { implementations: { sketch } }]]));
     expect(ui.editors.map((e) => e.id)).toEqual(["sketch-editor"]);
     expect(ui.editors[0]!.implementation).toBe(sketch);
-    expect(ui.warnings).toHaveLength(3);
+    expect(ui.warnings.filter((w) => !w.startsWith("record-importer"))).toHaveLength(3);
+  });
+
+  test("resolves importers whose editor loaded", () => {
+    const ui = resolveEditors(
+      dto,
+      new Map([["ui", { implementations: { sketch, "sketch-import": sketchImport } }]]),
+    );
+    expect(ui.importers.map((i) => i.id)).toEqual(["svg"]);
+    expect(ui.importers[0]!.implementation).toBe(sketchImport);
+    expect(ui.warnings.some((w) => w.includes("exports no record-importer"))).toBe(true);
+    expect(ui.warnings.some((w) => w.includes("editor `missing-impl` did not load"))).toBe(true);
+  });
+
+  test("import commands name their importer", () => {
+    expect(importRecordCommand("svg")).toBe("document.import:svg");
+    expect(importerOfCommand("document.import:svg")).toBe("svg");
+    expect(importerOfCommand("document.new:svg")).toBeNull();
   });
 
   test("a library that fails to load only drops its own editors", async () => {

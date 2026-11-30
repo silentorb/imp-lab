@@ -105,6 +105,7 @@ pub fn run() {
             extensions::get_settings_layout,
             extensions::get_node_ui,
             extensions::get_ui_extensions,
+            extensions::pick_import_file,
             extensions::read_ui_library,
             extensions::get_status_items,
             user_state::get_user_state_entry,

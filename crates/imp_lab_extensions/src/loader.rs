@@ -491,6 +491,10 @@ fn config_to_dto(config: &ExtensionsConfig) -> ExtensionsConfigDto {
     }
 }
 
+// Silence unused import warning for ExtensionsError in non-test — used by parse re-exports.
+#[allow(dead_code)]
+fn _use_extensions_error(_: ExtensionsError) {}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -570,7 +574,3 @@ mod tests {
         );
     }
 }
-
-// Silence unused import warning for ExtensionsError in non-test — used by parse re-exports.
-#[allow(dead_code)]
-fn _use_extensions_error(_: ExtensionsError) {}

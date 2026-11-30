@@ -99,6 +99,10 @@ pub enum ComponentKind {
     /// An editor for records of one Tome node type, implemented in the extension's UI library
     /// (`params.nodeTypeId`, `params.column`; see [`crate::editors`]).
     NodeTypeEditor,
+    /// Imports a picked file as a new record of a `node-type-editor`'s node type, through a
+    /// dialog implemented in the extension's UI library (`params.editor`, `params.filters`; see
+    /// [`crate::editors`]).
+    RecordImporter,
     /// A default key binding (`params.command`, `params.key`, optional `params.modifiers`).
     Binding,
 }
@@ -118,6 +122,7 @@ impl ComponentKind {
             Self::NodeLiteralOptions => "node-literal-options",
             Self::NodeAction => "node-action",
             Self::NodeTypeEditor => "node-type-editor",
+            Self::RecordImporter => "record-importer",
             Self::Binding => "binding",
         }
     }
