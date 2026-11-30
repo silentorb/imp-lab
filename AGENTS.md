@@ -28,7 +28,7 @@ cargo test
 cargo clippy -- -D warnings
 ```
 
-Desktop app (needs Bun + WebKit; in aura-workbench use the **imp-lab** service):
+Desktop app (needs Bun + WebKit; in silentorb-workbench use the **imp-lab** service):
 
 ```bash
 cd apps/tauri
