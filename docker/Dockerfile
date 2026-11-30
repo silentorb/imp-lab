@@ -1,6 +1,7 @@
 # Imp Lab desktop host image (repo-owned; Bun + WebKitGTK).
-# Built from the workbench engine image via Compose additional_contexts.
-ARG BASE_IMAGE=aura-workbench-engine:local
+# Built FROM the workbench engine image: the workbench builds it first and passes
+# BASE_IMAGE.
+ARG BASE_IMAGE=localhost/aura-workbench-engine:local
 FROM ${BASE_IMAGE}
 
 USER root
