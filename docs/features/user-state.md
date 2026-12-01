@@ -78,7 +78,7 @@ Keyboard bindings remain a separate replace-loaded `bindings.json` in the same c
 
 ## Color scheme
 
-Mantine color scheme stays on webview `localStorage` (`imp-lab-color-scheme`) for this slice.
+Mantine color scheme stays on webview `localStorage` (`imp-lab-color-scheme`) for this slice. It's set from Settings → Appearance or View → Toggle light/dark.
 
 ## Non-goals
 

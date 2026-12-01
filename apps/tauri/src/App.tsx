@@ -7,7 +7,6 @@ import {
   Checkbox,
   Group,
   Modal,
-  SegmentedControl,
   Stack,
   Tabs,
   Text,
@@ -165,7 +164,8 @@ import {
   type NodeUi,
 } from "./nodeUi";
 import { LiteralOptionsSelect, NodeActions } from "./NodeUiControls";
-import { SettingsModal } from "./settings/SettingsModal";
+import { SettingsModal, type HostSettingsPage } from "./settings/SettingsModal";
+import { APPEARANCE_PAGE_ID, AppearanceSettings } from "./settings/AppearanceSettings";
 import { StatusItems } from "./settings/StatusItems";
 import {
   allSettings,
@@ -260,6 +260,11 @@ function emptyPayload(ui: LoadedUi, nodeType: string): RecordPayload {
   return { nodeType, value: serialize ? serialize(value) : value };
 }
 
+/** Settings pages Lab draws itself, listed before extension categories. */
+const HOST_SETTINGS_PAGES: HostSettingsPage[] = [
+  { id: APPEARANCE_PAGE_ID, title: "Appearance", content: <AppearanceSettings /> },
+];
+
 /** One-line summary under the tab title. */
 function summarizeDoc(ui: LoadedUi, doc: EditorDocument): string {
   if (isImpGraph(doc)) {
@@ -352,8 +357,7 @@ function loadExtensionUi(): Promise<LoadedUi> {
 }
 
 export default function App() {
-  const { colorScheme, setColorScheme, toggleColorScheme } =
-    useMantineColorScheme();
+  const { toggleColorScheme } = useMantineColorScheme();
   const [documents, setDocuments] = useState<EditorDocument[]>([]);
   const [histories, setHistories] = useState<Record<string, GraphHistory>>(
     {},
@@ -1698,48 +1702,12 @@ export default function App() {
 
   return (
     <AppShell
-      header={{ height: 40 }}
       footer={{ height: 28 }}
       navbar={{ width: 260, breakpoint: "sm" }}
       aside={{ width: 280, breakpoint: "sm" }}
       padding={0}
       className={classes.shell}
     >
-      <AppShell.Header className={classes.header}>
-        <Group h="100%" px="sm" justify="space-between" gap="sm" wrap="nowrap">
-          <Group gap="xs" wrap="nowrap">
-            <Text size="sm" fw={600}>
-              Imp Lab
-            </Text>
-            {project ? (
-              <Text size="xs" c="dimmed" lineClamp={1}>
-                {project.name}
-              </Text>
-            ) : null}
-          </Group>
-          <Group gap={6} wrap="nowrap">
-            <SegmentedControl
-              size="xs"
-              value={colorScheme === "auto" ? "dark" : colorScheme}
-              onChange={(value) =>
-                setColorScheme(value === "light" ? "light" : "dark")
-              }
-              data={[
-                { label: "Dark", value: "dark" },
-                { label: "Light", value: "light" },
-              ]}
-            />
-            <Button
-              variant="default"
-              disabled={!active}
-              onClick={() => dispatchCommand(CMD_DOCUMENT_SAVE)}
-            >
-              Save
-            </Button>
-          </Group>
-        </Group>
-      </AppShell.Header>
-
       <AppShell.Navbar className={classes.navbar}>
         <RecordExplorer
           project={project}
@@ -2057,6 +2025,7 @@ export default function App() {
 
       <SettingsModal
         opened={settingsOpen}
+        hostPages={HOST_SETTINGS_PAGES}
         layout={settingsLayout}
         values={settingValues}
         initialCategory={settingsCategory}

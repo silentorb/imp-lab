@@ -1,6 +1,9 @@
-/** Settings dialog: one page per settings category, plus the fallback page. */
+/**
+ * Settings dialog: Lab's own pages first, then one page per extension settings category, plus
+ * the fallback page.
+ */
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   Chip,
   Group,
@@ -20,11 +23,20 @@ import {
   type SettingValues,
 } from "./settingsStore";
 
+/** A page Lab itself draws (not declared by an extension), listed before extension pages. */
+export type HostSettingsPage = {
+  /** Unique among host pages; also accepted as `initialCategory`. */
+  id: string;
+  title: string;
+  content: ReactNode;
+};
+
 export type SettingsModalProps = {
   opened: boolean;
+  hostPages?: HostSettingsPage[];
   layout: SettingsLayout;
   values: SettingValues;
-  /** Category page to show on open (`null` = first page). */
+  /** Host page id or category id to show on open (`null` = first page). */
   initialCategory: string | null;
   onChange: (settingId: string, value: unknown) => void;
   onClose: () => void;
@@ -32,6 +44,11 @@ export type SettingsModalProps = {
 
 function pageKey(categoryId: string | null): string {
   return categoryId ?? "\u0000other";
+}
+
+/** Host page keys can't collide with extension category ids. */
+function hostKey(id: string): string {
+  return `\u0000host:${id}`;
 }
 
 function ChoiceField({
@@ -142,51 +159,66 @@ function SettingField({
 
 export function SettingsModal({
   opened,
+  hostPages = [],
   layout,
   values,
   initialCategory,
   onChange,
   onClose,
 }: SettingsModalProps) {
-  const pages = layout.pages;
-  const [active, setActive] = useState<string>(pageKey(null));
+  const nav = useMemo(
+    () => [
+      ...hostPages.map((p) => ({ key: hostKey(p.id), title: p.title })),
+      ...layout.pages.map((p) => ({ key: pageKey(p.categoryId), title: p.title })),
+    ],
+    [hostPages, layout.pages],
+  );
+  const [active, setActive] = useState<string>(nav[0]?.key ?? pageKey(null));
 
   useEffect(() => {
     if (!opened) {
       return;
     }
-    const wanted = pages.find((p) => p.categoryId === initialCategory) ?? pages[0];
-    if (wanted) {
-      setActive(pageKey(wanted.categoryId));
+    const wanted =
+      initialCategory == null
+        ? undefined
+        : (nav.find((n) => n.key === hostKey(initialCategory)) ??
+          nav.find((n) => n.key === pageKey(initialCategory)));
+    const target = wanted ?? nav[0];
+    if (target) {
+      setActive(target.key);
     }
-  }, [opened, initialCategory, pages]);
+  }, [opened, initialCategory, nav]);
 
-  const page = useMemo(
-    () => pages.find((p) => pageKey(p.categoryId) === active) ?? pages[0],
-    [active, pages],
-  );
+  const activeKey = nav.some((n) => n.key === active) ? active : nav[0]?.key;
+  const hostPage = hostPages.find((p) => hostKey(p.id) === activeKey);
+  const page = hostPage
+    ? undefined
+    : layout.pages.find((p) => pageKey(p.categoryId) === activeKey);
 
   return (
     <Modal opened={opened} onClose={onClose} title="Settings" size="xl">
-      {pages.length === 0 ? (
+      {nav.length === 0 ? (
         <Text size="sm" c="dimmed">
           No settings. Extension packs can add settings here.
         </Text>
       ) : (
         <Group align="flex-start" wrap="nowrap" gap="md">
           <Stack gap={2} w={180} style={{ flexShrink: 0 }}>
-            {pages.map((p) => (
+            {nav.map((n) => (
               <NavLink
-                key={pageKey(p.categoryId)}
-                label={p.title}
-                active={page != null && pageKey(p.categoryId) === pageKey(page.categoryId)}
-                onClick={() => setActive(pageKey(p.categoryId))}
+                key={n.key}
+                label={n.title}
+                active={n.key === activeKey}
+                onClick={() => setActive(n.key)}
               />
             ))}
           </Stack>
           <ScrollArea.Autosize mah={480} style={{ flex: 1 }}>
             <Stack gap="md" pr="sm">
-              {page?.settings.length ? (
+              {hostPage ? (
+                hostPage.content
+              ) : page?.settings.length ? (
                 page.settings.map((decl) => (
                   <SettingField
                     key={decl.id}
