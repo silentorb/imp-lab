@@ -107,14 +107,17 @@ The Tauri shell keeps built-in File/Edit/View commands local. A command goes fir
 
 ### `menu-item`
 
-Adds a native menu entry. `implementationId` is the command id to emit. Params:
+Adds a menu entry. `implementationId` is the command id to emit. Params:
 
 | Param | Role |
 | --- | --- |
 | `menu` | Submenu title (e.g. `Play`) |
 | `order` | Sort order within that submenu (number; default `0`) |
+| `view` | Optional `node-type-editor` component id: the item goes in that editor's **view menu bar** instead of the native menu |
 
-`label` is the menu text. Core File / Edit / View menus stay host-owned; extension items append additional submenus.
+`label` is the menu text. Core File / Edit / View menus stay host-owned; extension items without `view` append additional native submenus.
+
+**View menus.** The native menu stays thin: it holds app-wide commands (projects, records, undo, settings) and commands that apply to several views (Play). Commands that belong to one view go in that view's own menu bar, which Lab draws at the top of the editor panel from the items naming it in `view`. Menus are ordered by their first item's `order`, items by `order`. A click runs the command through the same path as a native menu click (the active editor's `onCommand` first), and the item shows the command's binding as its shortcut. Lab draws the bar (`ViewMenuBar`), so every editor's view menus look and behave the same.
 
 ### `service`
 

@@ -151,6 +151,9 @@ pub struct MenuItemContribution {
     pub menu: String,
     /// Sort order within the submenu (`params.order`, default 0).
     pub order: i64,
+    /// Editor component whose view menu bar shows the item (`params.view`). `None` puts it in
+    /// the native menu.
+    pub view: Option<String>,
 }
 
 /// Failures resolving or invoking an extension command.
@@ -201,6 +204,10 @@ pub fn menu_contributions_from_config(config: &ExtensionsConfig) -> Vec<MenuItem
                 .unwrap_or("Extensions")
                 .to_string();
             let order = params.get("order").and_then(|v| v.as_i64()).unwrap_or(0);
+            let view = params
+                .get("view")
+                .and_then(|v| v.as_str())
+                .map(str::to_string);
             let label = c
                 .label
                 .clone()
@@ -210,6 +217,7 @@ pub fn menu_contributions_from_config(config: &ExtensionsConfig) -> Vec<MenuItem
                 label,
                 menu,
                 order,
+                view,
             })
         })
         .collect();
@@ -602,6 +610,26 @@ mod tests {
         assert_eq!(items[0].order, 10);
         assert_eq!(items[1].command_id, "play.stop");
         assert_eq!(items[1].order, 20);
+        assert!(items.iter().all(|item| item.view.is_none()));
+    }
+
+    #[test]
+    fn menu_item_view_param_names_the_editor() {
+        let config = parse_extensions_json(
+            r#"{
+              "version": 1,
+              "extensions": [{"id":"ui","enabled":true,"uiLibraryPath":"ui.js"}],
+              "components": [
+                {"id":"menu.x","extensionId":"ui","kind":"menu-item","implementationId":"x.run",
+                 "label":"Run","enabled":true,"params":{"menu":"Process","view":"x.editor"}}
+              ]
+            }"#,
+        )
+        .expect("parse");
+        let items = menu_contributions_from_config(&config);
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].view.as_deref(), Some("x.editor"));
+        assert_eq!(items[0].menu, "Process");
     }
 
     unsafe extern "C" fn echo_event(

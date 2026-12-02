@@ -92,6 +92,7 @@ import {
   type UiExtensionsDto,
 } from "./extensionUi";
 import { ExtensionEditorPanel, type CommandHandler } from "./ExtensionEditorPanel";
+import { viewMenusFor, type MenuItemContribution } from "./viewMenus";
 import { ImportDialogModal, type PendingImport } from "./ImportDialogModal";
 import type { ImportResult, PickedFile } from "imp-lab-ui";
 import {
@@ -188,12 +189,7 @@ type ExtensionsLoadDto = {
   };
   contributions?: {
     commandIds?: string[];
-    menuItems?: Array<{
-      commandId: string;
-      label: string;
-      menu: string;
-      order: number;
-    }>;
+    menuItems?: MenuItemContribution[];
   };
 };
 
@@ -515,6 +511,8 @@ export default function App() {
   );
 
   const [inputBindings, setInputBindings] = useState<BindingDto[]>([]);
+  /** Extension `menu-item` contributions; those with a `view` go in that editor's menu bar. */
+  const [menuItems, setMenuItems] = useState<MenuItemContribution[]>([]);
   const inputBindingsRef = useRef(inputBindings);
   inputBindingsRef.current = inputBindings;
   /** False until startup restore finishes so sync effects skip the empty initial frame. */
@@ -534,6 +532,7 @@ export default function App() {
         setRegistry(getLabRegistry(loaded.catalogs ?? null));
         const commandIds = new Set(loaded.contributions?.commandIds ?? []);
         setExtensionCommandIds(commandIds);
+        setMenuItems(loaded.contributions?.menuItems ?? []);
         const n = loaded.catalogs?.nodeLibraries?.length ?? 0;
         const parts: string[] = [];
         if (n > 0) {
@@ -1969,6 +1968,8 @@ export default function App() {
                             extensionCommandIds={extensionCommandIds}
                             statusItems={statusItems}
                             setStatus={setStatus}
+                            viewMenus={viewMenusFor(editor.id, menuItems, inputBindings)}
+                            onViewCommand={dispatchCommand}
                             onChange={(value, coalesceKey) =>
                               updateDocValue(doc.id, value, coalesceKey)
                             }

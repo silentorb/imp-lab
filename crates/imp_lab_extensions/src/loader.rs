@@ -45,6 +45,8 @@ pub struct MenuItemContributionDto {
     pub label: String,
     pub menu: String,
     pub order: i64,
+    /// Editor component whose view menu bar shows the item; `None` for the native menu.
+    pub view: Option<String>,
 }
 
 impl From<&MenuItemContribution> for MenuItemContributionDto {
@@ -54,6 +56,7 @@ impl From<&MenuItemContribution> for MenuItemContributionDto {
             label: item.label.clone(),
             menu: item.menu.clone(),
             order: item.order,
+            view: item.view.clone(),
         }
     }
 }

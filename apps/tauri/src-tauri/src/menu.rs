@@ -1,5 +1,8 @@
 //! Native application menu bar (File / Edit / View + extension contributions).
 //!
+//! Kept thin: `menu-item` components with a `view` param go in that editor's view menu bar
+//! instead.
+//!
 //! Clicks emit `editor://command` for the React shell to handle.
 //! Accelerators are derived from the host bindings table (VS Code–style).
 
@@ -120,7 +123,8 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     if let Some(config) = runtime.config.as_ref() {
         let items = menu_contributions_from_config(config);
         let mut by_menu: BTreeMap<&str, Vec<_>> = BTreeMap::new();
-        for contrib in &items {
+        // Items with a `view` belong to that editor's view menu bar (drawn in the webview).
+        for contrib in items.iter().filter(|c| c.view.is_none()) {
             by_menu
                 .entry(contrib.menu.as_str())
                 .or_default()

@@ -61,7 +61,9 @@ export type EditorHost = {
   loadPrefs<T>(): Promise<T | null>;
   savePrefs(value: unknown): Promise<void>;
   /**
-   * Handle commands (menus, key bindings) while this panel's document is active. Return `true`
+   * Handle commands (native menus, the panel's view menu bar, key bindings) while this panel's
+   * document is active. View menu items are `menu-item` components whose `view` param names this
+   * editor component; Lab draws them above the panel. Return `true`
    * when handled; Lab then stops. Returns an unsubscribe function.
    */
   onCommand(handler: (commandId: string) => boolean): () => void;

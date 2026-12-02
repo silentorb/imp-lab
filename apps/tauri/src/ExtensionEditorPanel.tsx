@@ -8,6 +8,8 @@ import { componentEntry } from "./extensionUi";
 import { useTopic } from "./extensionTopics";
 import { GraphErrorBoundary } from "./GraphErrorBoundary";
 import { getUserStateEntry, setUserStateEntry } from "./userState";
+import { ViewMenuBar } from "./ViewMenuBar";
+import type { ViewMenu } from "./viewMenus";
 
 export type CommandHandler = (commandId: string) => boolean;
 
@@ -21,6 +23,10 @@ type Props = {
   extensionCommandIds: ReadonlySet<string>;
   statusItems: ReactNode;
   setStatus: (text: string) => void;
+  /** This editor's view menus (`menu-item` components whose `view` is the editor). */
+  viewMenus: readonly ViewMenu[];
+  /** Runs a view menu command through Lab's command path. */
+  onViewCommand: (commandId: string) => void;
   onChange: (next: unknown, coalesceKey?: string) => void;
   /** Register this document's command handler (`null` to remove). */
   setCommandHandler: (docId: string, handler: CommandHandler | null) => void;
@@ -76,8 +82,11 @@ export function ExtensionEditorPanel(props: Props) {
 
   const Panel = editor.implementation.Panel as ComponentType<EditorPanelProps<unknown>>;
   return (
-    <GraphErrorBoundary resetKey={docId} what={`${editor.label} editor`}>
-      <Panel value={props.value} onChange={props.onChange} host={host} />
-    </GraphErrorBoundary>
+    <>
+      <ViewMenuBar menus={props.viewMenus} onCommand={props.onViewCommand} />
+      <GraphErrorBoundary resetKey={docId} what={`${editor.label} editor`}>
+        <Panel value={props.value} onChange={props.onChange} host={host} />
+      </GraphErrorBoundary>
+    </>
   );
 }
