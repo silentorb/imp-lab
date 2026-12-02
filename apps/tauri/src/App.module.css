@@ -20,6 +20,9 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
+  /* A definite height (AppShell pads it for the footer), so the tab panel's percentage and
+     flex heights resolve and editors can fill the space below their header. */
+  height: 100dvh;
 }
 
 .tabs {
