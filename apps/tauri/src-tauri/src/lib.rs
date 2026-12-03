@@ -1,4 +1,5 @@
 mod bindings;
+mod builds;
 mod extensions;
 pub mod lab_model;
 mod menu;
@@ -71,6 +72,7 @@ pub fn run() {
                 user_state::apply_window_entry(app.handle(), &entry);
             }
             project::spawn_change_poller(app.handle().clone());
+            builds::spawn_build_poller(app.handle().clone());
             extensions::install_topic_sink(app.handle().clone());
             Ok(())
         })
@@ -110,7 +112,10 @@ pub fn run() {
             extensions::get_status_items,
             user_state::get_user_state_entry,
             user_state::set_user_state_entry,
-            user_state::flush_user_state
+            user_state::flush_user_state,
+            builds::build_channel_info,
+            builds::handoff_to_build,
+            builds::take_handoff
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

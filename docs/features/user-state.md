@@ -71,6 +71,7 @@ Missing file, missing entry, unsupported `version`, or invalid JSON → defaults
 - Rust: `apps/tauri/src-tauri/src/user_state.rs` (store, window capture/apply, commands)
 - React: `apps/tauri/src/userState.ts` + restore/sync in `App.tsx`
 - Commands: `get_user_state_entry`, `set_user_state_entry`, `flush_user_state`
+- `handoff.json` in the same dir is transient: one build's open tabs handed to the next ([build handoff](build-handoff.md)), deleted when read. A handoff replaces the open-documents restore
 
 ## Relationship to bindings
 

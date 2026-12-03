@@ -1638,6 +1638,7 @@ dependencies = [
  "directories",
  "imp_core_types",
  "imp_lab_extensions",
+ "imp_lab_launcher",
  "serde",
  "serde_json",
  "tauri",
@@ -1659,6 +1660,14 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "imp_lab_launcher"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]

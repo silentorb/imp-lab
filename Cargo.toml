@@ -2,11 +2,13 @@
 resolver = "2"
 members = [
     "crates/imp_lab_extensions",
+    "crates/imp_lab_launcher",
     "apps/tauri/src-tauri",
 ]
 # Library crates (default) must not require WebKit/GTK from the desktop app.
 default-members = [
     "crates/imp_lab_extensions",
+    "crates/imp_lab_launcher",
 ]
 
 [workspace.package]

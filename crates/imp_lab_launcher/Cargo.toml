@@ -1,0 +1,20 @@
+[package]
+name = "imp_lab_launcher"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Build channel for Imp Lab: a launcher that starts the current build of a builds/ folder, and the parsing the app uses to notice newer builds"
+
+[lib]
+name = "imp_lab_launcher"
+path = "src/lib.rs"
+
+[[bin]]
+name = "imp-lab-launcher"
+path = "src/main.rs"
+
+[dependencies]
+serde_json = { workspace = true }
+
+[dev-dependencies]
+tempfile = "3"

@@ -93,6 +93,16 @@ import {
 } from "./extensionUi";
 import { ExtensionEditorPanel, type CommandHandler } from "./ExtensionEditorPanel";
 import { viewMenusFor, type MenuItemContribution } from "./viewMenus";
+import {
+  BUILD_AVAILABLE_EVENT,
+  isTextEditingTarget,
+  parseHandoff,
+  readyToHandOff,
+  snapshotFromDocuments,
+  type BuildAvailablePayload,
+  type HandoffDoc,
+  type HandoffSnapshot,
+} from "./buildHandoff";
 import { ImportDialogModal, type PendingImport } from "./ImportDialogModal";
 import type { ImportResult, PickedFile } from "imp-lab-ui";
 import {
@@ -192,17 +202,6 @@ type ExtensionsLoadDto = {
     menuItems?: MenuItemContribution[];
   };
 };
-
-function isTextEditingTarget(el: Element | null): boolean {
-  if (!el || !(el instanceof HTMLElement)) {
-    return false;
-  }
-  if (el.isContentEditable) {
-    return true;
-  }
-  const tag = el.tagName;
-  return tag === "INPUT" || tag === "TEXTAREA";
-}
 
 function documentDirty(history: GraphHistory, record: RecordRef | null): boolean {
   return isDirty(history) || record === null;
@@ -331,6 +330,80 @@ function materializeOpenedDocument(
   }
   const value = editor.implementation.parse(dto.value);
   return { doc: { ...base, value }, valueHistory: createValueHistory(value) };
+}
+
+/** An unsaved tab recreated from a handoff (a never-saved record, or one whose record is gone). */
+function unsavedFromHandoff(
+  ui: LoadedUi,
+  entry: HandoffDoc,
+): { doc: EditorDocument; graphHistory?: GraphHistory; valueHistory?: ValueHistory<unknown> } {
+  if (entry.nodeType === IMP_GRAPH_NODE_TYPE) {
+    const graph = entry.graph ?? emptyImpGraph();
+    const doc = newUntitledDocument(entry.nodeType, "graph", { graph, title: entry.title });
+    return { doc, graphHistory: createHistory(graph) };
+  }
+  const editor = editorFor(ui, entry.nodeType);
+  if (!editor) {
+    throw new Error("no editor for this record's node type");
+  }
+  const value = editor.implementation.parse(entry.stored ?? null);
+  const doc = newUntitledDocument(entry.nodeType, editor.label, { value, title: entry.title });
+  return { doc, valueHistory: createValueHistory(value) };
+}
+
+/**
+ * Tabs from a previous build's handoff: saved records reopen from their stores, with unsaved
+ * changes applied on top as one undo step; never-saved records come back as unsaved tabs.
+ */
+async function restoreHandoffTabs(ui: LoadedUi, snap: HandoffSnapshot) {
+  const docs: EditorDocument[] = [];
+  const histories: Record<string, GraphHistory> = {};
+  const valueHistories: Record<string, ValueHistory<unknown>> = {};
+  const warnings: string[] = [];
+  let activeId = "";
+  for (const [index, entry] of snap.docs.entries()) {
+    try {
+      let material: ReturnType<typeof unsavedFromHandoff>;
+      if (entry.nodeId) {
+        try {
+          material = materializeOpenedDocument(ui, await recordOpen(entry.nodeId));
+        } catch (err) {
+          // Keep unsaved changes even when their record can't be opened any more.
+          if (!entry.dirty) throw err;
+          warnings.push(`${entry.title}: reopened as unsaved (${errorMessage(err)})`);
+          material = unsavedFromHandoff(ui, entry);
+        }
+        if (entry.dirty && material.doc.record) {
+          if (material.graphHistory && entry.graph) {
+            const history = push(material.graphHistory, entry.graph);
+            material = {
+              doc: { ...material.doc, graph: history.present, dirty: isDirty(history) },
+              graphHistory: history,
+            };
+          } else if (material.valueHistory) {
+            const editor = editorFor(ui, entry.nodeType);
+            const value = editor ? editor.implementation.parse(entry.stored ?? null) : entry.stored;
+            const equals = editorEquals(editor);
+            const history = pushValue(material.valueHistory, value, undefined, equals);
+            material = {
+              doc: { ...material.doc, value: history.present, dirty: isValueDirty(history, equals) },
+              valueHistory: history,
+            };
+          }
+        }
+      } else {
+        material = unsavedFromHandoff(ui, entry);
+      }
+      docs.push(material.doc);
+      if (material.graphHistory) histories[material.doc.id] = material.graphHistory;
+      if (material.valueHistory) valueHistories[material.doc.id] = material.valueHistory;
+      if (index === snap.activeIndex) activeId = material.doc.id;
+    } catch (err) {
+      warnings.push(`${entry.title}: ${errorMessage(err)}`);
+      console.warn("build handoff: skip tab", entry.title, err);
+    }
+  }
+  return { docs, histories, valueHistories, activeId: activeId || docs[0]?.id || "", warnings };
 }
 
 const UI_IO = {
@@ -611,13 +684,17 @@ export default function App() {
         const openEntry = await getUserStateEntry<OpenDocumentsEntry>(
           ENTRY_OPEN_DOCUMENTS,
         );
+        // A previous build handing over replaces the usual tab restore.
+        const handoffText = await invoke<string | null>("take_handoff").catch(() => null);
+        const handoff = handoffText ? parseHandoff(handoffText) : null;
         if (cancelled) {
           return;
         }
+        const projectPath = handoff ? handoff.projectPath : openEntry?.projectPath;
         let opened: ProjectInfo | null = await projectCurrent().catch(() => null);
-        if (!opened && openEntry?.projectPath) {
+        if (!opened && projectPath) {
           try {
-            opened = await projectOpen(openEntry.projectPath);
+            opened = await projectOpen(projectPath);
           } catch (err) {
             setStatus(`Could not reopen project · ${errorMessage(err)}`);
           }
@@ -626,6 +703,27 @@ export default function App() {
           return;
         }
         setProject(opened);
+
+        if (handoff) {
+          const restored = await restoreHandoffTabs(loadedUi, handoff);
+          if (cancelled) {
+            return;
+          }
+          setDocuments(restored.docs);
+          setHistories(restored.histories);
+          setValueHistories(restored.valueHistories);
+          setActiveId(restored.activeId);
+          const build = await invoke<{ ownId: string } | null>("build_channel_info").catch(
+            () => null,
+          );
+          const skipped = restored.warnings.length;
+          for (const warning of restored.warnings) console.warn("build handoff:", warning);
+          setStatus(
+            `Switched to build ${build?.ownId ?? "(unknown)"}` +
+              (skipped > 0 ? ` · ${skipped} tab note(s) in the log` : ""),
+          );
+          return;
+        }
         const nodeIds = opened ? (openEntry?.openNodeIds ?? []) : [];
         if (nodeIds.length === 0) {
           if (opened) setStatus(`Opened project · ${opened.name}`);
@@ -1659,6 +1757,60 @@ export default function App() {
       unlisten?.();
     };
   }, [dispatchCommand]);
+
+  // A newer build was published to this build's channel: hand off to it once idle.
+  const [pendingBuild, setPendingBuild] = useState<string | null>(null);
+  const activeIdRef = useRef(activeId);
+  activeIdRef.current = activeId;
+  useEffect(() => {
+    let cancelled = false;
+    let unlisten: (() => void) | undefined;
+    void listen<BuildAvailablePayload>(BUILD_AVAILABLE_EVENT, (event) => {
+      if (!cancelled) setPendingBuild(event.payload.id);
+    }).then((fn) => {
+      if (cancelled) fn();
+      else unlisten = fn;
+    });
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, []);
+  useEffect(() => {
+    if (!pendingBuild) {
+      return;
+    }
+    setStatus(`New build ready (${pendingBuild}) · switching when idle`);
+    let busy = false;
+    const handle = window.setInterval(() => {
+      if (busy) return;
+      busy = true;
+      void (async () => {
+        try {
+          const playing = await invoke<{ playing: boolean }>("get_playback_status")
+            .then((s) => s.playing)
+            .catch(() => false);
+          const typing = isTextEditingTarget(document.activeElement);
+          if (!readyToHandOff({ playing, typing })) return;
+          window.clearInterval(handle);
+          const snapshot = snapshotFromDocuments(
+            documentsRef.current,
+            activeIdRef.current || documentsRef.current[0]?.id || null,
+            projectRef.current?.configPath ?? null,
+            (doc) => payloadFor(uiRef.current, doc).value,
+          );
+          await invoke("handoff_to_build", { snapshotJson: JSON.stringify(snapshot) });
+        } catch (err) {
+          window.clearInterval(handle);
+          setPendingBuild(null);
+          setStatus(`Could not switch to the new build · ${errorMessage(err)}`);
+        } finally {
+          busy = false;
+        }
+      })();
+    }, 1000);
+    return () => window.clearInterval(handle);
+  }, [pendingBuild]);
 
   // Keydown owns chord → command resolve (bindings table). Menu clicks / OS
   // accelerators still emit editor://command for the same ids.
